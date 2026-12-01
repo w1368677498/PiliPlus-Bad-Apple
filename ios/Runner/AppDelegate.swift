@@ -77,3 +77,101 @@ import UIKit
       )
   }
 }
+
+final class DuoFlutterViewController: FlutterViewController {
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    let channel = FlutterMethodChannel(
+      name: "com.piliplus.badapple/vertical-bar",
+      binaryMessenger: binaryMessenger
+    )
+    guard #available(iOS 27.1, *) else {
+      channel.setMethodCallHandler { _, reply in reply(nil) }
+      return
+    }
+
+    let observer = VerticalBarObserver()
+    observer.translatesAutoresizingMaskIntoConstraints = false
+    observer.isUserInteractionEnabled = false
+    observer.onChange = { geometry in
+      channel.invokeMethod("changed", arguments: geometry)
+    }
+    view.addSubview(observer)
+    NSLayoutConstraint.activate([
+      observer.leftAnchor.constraint(equalTo: view.leftAnchor),
+      observer.rightAnchor.constraint(equalTo: view.rightAnchor),
+      observer.topAnchor.constraint(equalTo: view.topAnchor),
+      observer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+    ])
+    channel.setMethodCallHandler { [weak observer] call, reply in
+      guard call.method == "getGeometry" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      reply(observer?.geometry)
+    }
+  }
+}
+
+@available(iOS 27.1, *)
+private final class VerticalBarObserver: UIView {
+  private(set) var geometry: [Double]?
+  var onChange: (([Double]?) -> Void)?
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    setNeedsLayout()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let current = barGeometry()
+    guard geometry != current else { return }
+    geometry = current
+    onChange?(current)
+  }
+
+  private func barGeometry() -> [Double]? {
+    guard window != nil, !bounds.isEmpty else { return nil }
+    let leading: Bool
+    switch traitCollection.verticalBarEdge {
+    case .leading: leading = true
+    case .trailing: leading = false
+    default: return nil
+    }
+    let onLeft = leading == (effectiveUserInterfaceLayoutDirection == .leftToRight)
+    let width = min(bounds.width, max(64, onLeft ? safeAreaInsets.left : safeAreaInsets.right))
+    let lane = CGRect(
+      x: onLeft ? bounds.minX : bounds.maxX - width,
+      y: bounds.minY,
+      width: width,
+      height: bounds.height
+    )
+    // Read both in layout so UIKit invalidates it as the status area or fold changes.
+    let blocked = (reservedRegions(kind: .occlusion) + reservedRegions(kind: .division))
+      .map { $0.frame.intersection(lane) }
+      .filter { !$0.isEmpty }
+      .sorted { $0.minY < $1.minY }
+    let bottom = bounds.maxY - safeAreaInsets.bottom - 12
+    var start = bounds.minY + safeAreaInsets.top + 8
+    var bestTop = start
+    var bestBottom = start
+    for region in blocked {
+      let end = min(region.minY - 4, bottom)
+      if end - start > bestBottom - bestTop {
+        bestTop = start
+        bestBottom = end
+      }
+      start = max(start, region.maxY + 4)
+    }
+    if bottom - start >= bestBottom - bestTop {
+      bestTop = start
+      bestBottom = bottom
+    }
+    guard bestBottom - bestTop >= 50 else { return nil }
+    return [
+      onLeft ? 1 : 0, Double(width), Double(bestTop - bounds.minY),
+      Double(bounds.maxY - bestBottom),
+    ]
+  }
+}

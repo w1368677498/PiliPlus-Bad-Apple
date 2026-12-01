@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/constants.dart';
@@ -23,6 +24,7 @@ import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -49,6 +51,10 @@ class _MainAppState extends PopScopeState<MainApp>
   late EdgeInsets _padding;
   late ThemeData theme;
   Brightness? _brightness;
+  static const _verticalBarChannel = MethodChannel(
+    'com.piliplus.badapple/vertical-bar',
+  );
+  ({bool left, double width, double top, double bottom})? _verticalBar;
 
   @override
   bool get initCanPop => false;
@@ -69,6 +75,36 @@ class _MainAppState extends PopScopeState<MainApp>
       // FlutterSmartDialog throws
       PiliScheme.init();
     }
+    if (Platform.isIOS) _observeVerticalBar();
+  }
+
+  Future<void> _observeVerticalBar() async {
+    bool receivedUpdate = false;
+    _verticalBarChannel.setMethodCallHandler((call) async {
+      if (call.method == 'changed') {
+        receivedUpdate = true;
+        _updateVerticalBar(call.arguments as List<Object?>?);
+      }
+    });
+    final geometry = await _verticalBarChannel.invokeListMethod<num>(
+      'getGeometry',
+    );
+    if (!receivedUpdate) _updateVerticalBar(geometry);
+  }
+
+  void _updateVerticalBar(List<Object?>? values) {
+    if (!mounted) return;
+    final scale = Pref.uiScale;
+    final bar = switch (values) {
+      [num left, num width, num top, num bottom] => (
+        left: left == 1,
+        width: width / scale,
+        top: top / scale,
+        bottom: bottom / scale,
+      ),
+      _ => null,
+    };
+    if (_verticalBar != bar) setState(() => _verticalBar = bar);
   }
 
   @override
@@ -84,11 +120,6 @@ class _MainAppState extends PopScopeState<MainApp>
         _brightness = brightness;
         windowManager.setBrightness(brightness);
       }
-    }
-    if (!_mainController.useSideBar) {
-      final size = MediaQuery.sizeOf(context);
-      _mainController.useBottomNav =
-          size.isPortrait && !(Platform.isIOS && context.isTablet);
     }
   }
 
@@ -120,6 +151,7 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void dispose() {
+    if (Platform.isIOS) _verticalBarChannel.setMethodCallHandler(null);
     if (PlatformUtils.isDesktop) {
       trayManager.removeListener(this);
       windowManager.removeListener(this);
@@ -528,8 +560,57 @@ class _MainAppState extends PopScopeState<MainApp>
     );
   }
 
+  Widget _verticalDock({required bool showSearch}) {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: SizedBox(
+        width: 70,
+        height: _mainController.navigationBars.length * 68.0 +
+            (showSearch ? 48 : 8),
+        child: IOSGlassSurface(
+          borderRadius: 25,
+          tintColor: const Color(0x28000000),
+          child: Obx(
+            () => NavigationRail(
+              backgroundColor: Colors.transparent,
+              minWidth: 56,
+              labelType: NavigationRailLabelType.all,
+              scrollable: true,
+              leadingAtTop: false,
+              leading: showSearch
+                  ? IconButton(
+                      tooltip: '搜索',
+                      icon: const Icon(Icons.search_outlined),
+                      onPressed: () => Get.toNamed('/search'),
+                    )
+                  : null,
+              selectedIndex: _mainController.selectedIndex.value,
+              onDestinationSelected: _mainController.setIndex,
+              destinations: _mainController.navigationBars
+                  .map(
+                    (e) => NavigationRailDestination(
+                      label: Text(e.label),
+                      icon: _buildIcon(type: e),
+                      selectedIcon: _buildIcon(type: e, selected: true),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final bar = _verticalBar;
+    final useBottomNav = _mainController.useBottomNav =
+        bar == null &&
+        !_mainController.useSideBar &&
+        size.isPortrait &&
+        !(Platform.isIOS && context.isTablet);
     Widget child;
     if (_mainController.mainTabBarView) {
       child = CustomTabBarView(
@@ -546,11 +627,10 @@ class _MainAppState extends PopScopeState<MainApp>
       );
     }
 
-    final useBottomNav = _mainController.useBottomNav;
     final bottomNav = useBottomNav ? _bottomNav : null;
     child = Row(
       children: [
-        if (!useBottomNav) ...[
+        if (!useBottomNav && bar == null) ...[
           _sideBar(theme),
           if (!(IOSGlassSurface.isSupported && context.isTablet))
             VerticalDivider(
@@ -575,13 +655,39 @@ class _MainAppState extends PopScopeState<MainApp>
       ),
       body: Padding(
         padding: EdgeInsets.only(
-          left: Platform.isIOS || useBottomNav ? _padding.left : 0.0,
-          right: _padding.right,
+          left: max(
+            Platform.isIOS || useBottomNav ? _padding.left : 0.0,
+            bar != null && bar.left ? bar.width : 0.0,
+          ),
+          right: max(
+            _padding.right,
+            bar != null && !bar.left ? bar.width : 0.0,
+          ),
         ),
         child: child,
       ),
       bottomNavigationBar: bottomNav,
     );
+    if (Platform.isIOS) {
+      child = Stack(
+        children: [
+          Positioned.fill(child: child),
+          if (bar != null)
+            Positioned(
+              left: bar.left ? 4 : null,
+              right: bar.left ? null : 4,
+              top: bar.top,
+              bottom: bar.bottom,
+              width: max(0.0, bar.width - 8),
+              child: ClipRect(
+                child: _verticalDock(
+                  showSearch: _mainController.useSideBar || !size.isPortrait,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
 
     if (IOSGlassSurface.isSupported) {
       final colorScheme = theme.colorScheme;
