@@ -195,7 +195,8 @@ class FloatingNavigationBar extends StatelessWidget {
       );
     }
 
-    return UnconstrainedBox(
+    return Align(
+      heightFactor: 1,
       child: Padding(
         padding: .fromLTRB(
           padding.left,
@@ -207,7 +208,7 @@ class FloatingNavigationBar extends StatelessWidget {
           height: _kNavigationHeight * dockScale,
           width: destinations.length * _kIndicatorWidth * dockScale,
           child: FittedBox(
-            fit: BoxFit.fill,
+            fit: BoxFit.contain,
             child: SizedBox(
               height: _kNavigationHeight,
               width: destinations.length * _kIndicatorWidth,

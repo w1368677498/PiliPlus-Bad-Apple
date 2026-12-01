@@ -464,6 +464,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     final maxVideoHeight = max(size.longestSide * 0.65, shortestSide);
     videoDetailController
       ..isPortrait = isPortrait = maxHeight >= maxWidth
+      ..useWideLayout = Platform.isIOS && shortestSide >= 600
       ..minVideoHeight = minVideoHeight
       ..maxVideoHeight = maxVideoHeight
       ..videoHeight = videoDetailController.isVertical.value
@@ -492,7 +493,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     return Obx(
       () {
         final isFullScreen = this.isFullScreen;
-        return Scaffold(
+        final page = Scaffold(
           resizeToAvoidBottomInset: false,
           appBar: removeAppBar(isFullScreen)
               ? null
@@ -608,6 +609,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
               ),
             ),
           ),
+        );
+        if (!Platform.isIOS) return page;
+        final padSides = !isFullScreen && !videoDetailController.removeSafeArea;
+        return SafeArea(
+          left: padSides,
+          right: padSides,
+          top: false,
+          bottom: false,
+          child: page,
         );
       },
     );
@@ -1223,7 +1233,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     canPop:
         !isFullScreen &&
         !videoDetailController.plPlayerController.isDesktopPip &&
-        (videoDetailController.horizontalScreen || isPortrait),
+        (videoDetailController.useAdaptiveLayout || isPortrait),
     onPopInvokedWithResult:
         videoDetailController.plPlayerController.onPopInvokedWithResult,
     child: Obx(
@@ -1276,7 +1286,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     Widget child;
     if (videoDetailController.plPlayerController.isPipMode) {
       child = plPlayer(width: maxWidth, height: maxHeight, isPipMode: true);
-    } else if (!videoDetailController.horizontalScreen) {
+    } else if (!videoDetailController.useAdaptiveLayout) {
       child = childWhenDisabled;
     } else if (maxWidth / maxHeight >= kScreenRatio) {
       child = childWhenDisabledLandscape;

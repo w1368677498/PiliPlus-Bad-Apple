@@ -86,7 +86,9 @@ class _MainAppState extends PopScopeState<MainApp>
       }
     }
     if (!_mainController.useSideBar) {
-      _mainController.useBottomNav = MediaQuery.sizeOf(context).isPortrait;
+      final size = MediaQuery.sizeOf(context);
+      _mainController.useBottomNav =
+          size.isPortrait && !(Platform.isIOS && context.isTablet);
     }
   }
 
@@ -544,13 +546,11 @@ class _MainAppState extends PopScopeState<MainApp>
       );
     }
 
-    Widget? bottomNav;
-    if (_mainController.useBottomNav) {
-      bottomNav = _bottomNav;
-      child = Row(children: [Expanded(child: child)]);
-    } else {
-      child = Row(
-        children: [
+    final useBottomNav = _mainController.useBottomNav;
+    final bottomNav = useBottomNav ? _bottomNav : null;
+    child = Row(
+      children: [
+        if (!useBottomNav) ...[
           _sideBar(theme),
           if (!(IOSGlassSurface.isSupported && context.isTablet))
             VerticalDivider(
@@ -558,10 +558,10 @@ class _MainAppState extends PopScopeState<MainApp>
               endIndent: _padding.bottom,
               color: theme.colorScheme.outline.withValues(alpha: 0.06),
             ),
-          Expanded(child: child),
         ],
-      );
-    }
+        Expanded(key: const ValueKey('main-pages'), child: child),
+      ],
+    );
 
     child = Scaffold(
       extendBody: true,
@@ -575,7 +575,7 @@ class _MainAppState extends PopScopeState<MainApp>
       ),
       body: Padding(
         padding: EdgeInsets.only(
-          left: _mainController.useBottomNav ? _padding.left : 0.0,
+          left: Platform.isIOS || useBottomNav ? _padding.left : 0.0,
           right: _padding.right,
         ),
         child: child,

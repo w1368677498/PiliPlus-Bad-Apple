@@ -13,7 +13,7 @@ on:
 jobs:
   build-macos-app:
     name: Release IOS
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -36,6 +36,12 @@ jobs:
 
       - name: Build iOS
         run: |
+          sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+          IFS=. read -r sdk_major sdk_minor _ <<< "$sdk_version"
+          if (( sdk_major < 27 || (sdk_major == 27 && sdk_minor < 1) )); then
+            echo "::error::iPhone Duo requires iOS SDK 27.1 or later for edge-to-edge layouts (found $sdk_version)."
+            exit 1
+          fi
           flutter build ios --release --no-codesign --dart-define-from-file=pili_release.json
           ln -sf ./build/ios/iphoneos Payload
           # make AltSign happy...

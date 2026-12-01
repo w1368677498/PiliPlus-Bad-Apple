@@ -514,11 +514,13 @@ class VideoDetailController extends GetxController
   }
 
   bool isPortrait = true;
+  bool useWideLayout = false;
 
   bool get horizontalScreen => plPlayerController.horizontalScreen;
+  bool get useAdaptiveLayout => horizontalScreen || useWideLayout;
 
   bool get showVideoSheet =>
-      (!horizontalScreen && !isPortrait) || plPlayerController.isDesktopPip;
+      (!useAdaptiveLayout && !isPortrait) || plPlayerController.isDesktopPip;
 
   @override
   late final RxString videoLabel = ''.obs;

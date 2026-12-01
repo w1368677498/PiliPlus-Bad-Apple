@@ -265,8 +265,7 @@ private final class NativeDanmakuMetalView: UIView {
   }
 
   private func updateDisplayConfiguration() {
-    let maximum = window?.screen.maximumFramesPerSecond
-      ?? UIScreen.main.maximumFramesPerSecond
+    let maximum = window?.windowScene?.screen.maximumFramesPerSecond ?? 60
     let maximumRate = Float(maximum)
     metalDisplayLinkDriver?.displayLink.preferredFrameRateRange = CAFrameRateRange(
       minimum: min(60, maximumRate),
@@ -274,7 +273,7 @@ private final class NativeDanmakuMetalView: UIView {
       preferred: maximumRate
     )
     if let metalLayer = layer as? CAMetalLayer {
-      let scale = window?.screen.scale ?? UIScreen.main.scale
+      let scale = max(1, traitCollection.displayScale)
       metalLayer.contentsScale = scale
       metalLayer.drawableSize = CGSize(
         width: max(1, bounds.width * scale),
@@ -956,7 +955,7 @@ final class NativeDanmakuPresenter {
       height: trackHeight
     )
     let textLayer = CATextLayer()
-    textLayer.contentsScale = UIScreen.main.scale
+    textLayer.contentsScale = backingScale
     textLayer.string = attributed
     textLayer.alignmentMode = .left
     textLayer.isWrapped = false
@@ -1233,7 +1232,7 @@ final class NativeDanmakuPresenter {
   }
 
   private var backingScale: CGFloat {
-    UIScreen.main.scale
+    max(1, renderView?.traitCollection.displayScale ?? 1)
   }
 
   private func pixelAlignedPosition(

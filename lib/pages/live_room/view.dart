@@ -424,10 +424,19 @@ class _LiveRoomPageState extends State<LiveRoomPage>
             body: isPortrait
                 ? Obx(
                     () {
-                      if (_liveRoomController.isPortrait.value) {
-                        return _buildPP(isFullScreen);
-                      }
-                      return _buildPH(isFullScreen);
+                      final child = _liveRoomController.isPortrait.value
+                          ? _buildPP(isFullScreen)
+                          : _buildPH(isFullScreen);
+                      if (!Platform.isIOS) return child;
+                      final padSides =
+                          !isFullScreen && !plPlayerController.removeSafeArea;
+                      return SafeArea(
+                        left: padSides,
+                        right: padSides,
+                        top: false,
+                        bottom: false,
+                        child: child,
+                      );
                     },
                   )
                 : _buildBodyH(isFullScreen),
