@@ -97,3 +97,55 @@ class IOSGlassSurface extends StatelessWidget {
 }
 
 enum IOSGlassStyle { clear, regular }
+
+/// Reuses the native glass surface without taking over a control's gestures.
+class IOSGlassControl extends StatelessWidget {
+  const IOSGlassControl({
+    super.key,
+    required this.child,
+    this.borderRadius = 18,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final double borderRadius;
+  final EdgeInsetsGeometry padding;
+
+  static bool get isSupported =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  static Widget buttonBackground(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) {
+    final content = child ?? const SizedBox.shrink();
+    if (!isSupported || states.contains(WidgetState.disabled)) return content;
+    final highlighted =
+        states.contains(WidgetState.pressed) ||
+        states.contains(WidgetState.focused);
+    return IOSGlassControl(
+      borderRadius: 100,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(100),
+          color: highlighted
+              ? ColorScheme.of(context).onSurface.withValues(alpha: 0.10)
+              : Colors.transparent,
+        ),
+        child: content,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isSupported) return child;
+    return IOSGlassSurface(
+      borderRadius: borderRadius,
+      style: IOSGlassStyle.regular,
+      tintColor: const Color(0x12FFFFFF),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}

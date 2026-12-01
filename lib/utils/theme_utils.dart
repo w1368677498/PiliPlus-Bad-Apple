@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/ios_glass_surface.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/cupertino.dart' show CupertinoThemeData;
@@ -39,6 +40,10 @@ abstract final class ThemeUtils {
         ? null
         : FontWeight.values[appFontWeight];
     late final textStyle = TextStyle(fontWeight: fontWeight);
+    final glass = IOSGlassControl.isSupported;
+    const glassButtonStyle = ButtonStyle(
+      backgroundBuilder: IOSGlassControl.buttonBackground,
+    );
     ThemeData themeData = ThemeData(
       colorScheme: colorScheme,
       useMaterial3: true,
@@ -121,6 +126,24 @@ abstract final class ThemeUtils {
       ),
       // ignore: deprecated_member_use
       sliderTheme: const SliderThemeData(year2023: false),
+      filledButtonTheme: glass
+          ? const FilledButtonThemeData(style: glassButtonStyle)
+          : null,
+      elevatedButtonTheme: glass
+          ? const ElevatedButtonThemeData(style: glassButtonStyle)
+          : null,
+      outlinedButtonTheme: glass
+          ? const OutlinedButtonThemeData(style: glassButtonStyle)
+          : null,
+      inputDecorationTheme: glass
+          ? InputDecorationThemeData(
+              filled: true,
+              fillColor: colorScheme.onSurface.withValues(alpha: 0.06),
+              border: const OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(18)),
+              ),
+            )
+          : null,
       tooltipTheme: TooltipThemeData(
         textStyle: const TextStyle(
           color: Colors.white,

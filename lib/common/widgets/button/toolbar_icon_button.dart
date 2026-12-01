@@ -1,3 +1,4 @@
+import 'package:PiliPlus/common/widgets/ios_glass_surface.dart';
 import 'package:flutter/material.dart';
 
 class ToolbarIconButton extends StatelessWidget {
@@ -29,6 +30,9 @@ class ToolbarIconButton extends StatelessWidget {
             ? colorScheme.onSecondaryContainer
             : colorScheme.outline,
         style: ButtonStyle(
+          backgroundBuilder: IOSGlassControl.isSupported
+              ? IOSGlassControl.buttonBackground
+              : null,
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),
           backgroundColor: WidgetStatePropertyAll(
             selected ? colorScheme.secondaryContainer : null,

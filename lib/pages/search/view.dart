@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/common/widgets/dialog/export_import.dart';
 import 'package:PiliPlus/common/widgets/disabled_icon.dart';
+import 'package:PiliPlus/common/widgets/ios_glass_surface.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/http_error.dart';
 import 'package:PiliPlus/common/widgets/sliver_wrap.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -116,18 +117,23 @@ class _SearchPageState extends State<SearchPage> {
       ),
       const SizedBox(width: 10),
     ],
-    title: TextField(
-      autofocus: true,
-      focusNode: _searchController.searchFocusNode,
-      controller: _searchController.controller,
-      textInputAction: TextInputAction.search,
-      onChanged: _searchController.onChange,
-      decoration: InputDecoration(
-        visualDensity: .standard,
-        hintText: _searchController.hintText ?? '搜索',
-        border: InputBorder.none,
+    title: IOSGlassControl(
+      borderRadius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: TextField(
+        autofocus: true,
+        focusNode: _searchController.searchFocusNode,
+        controller: _searchController.controller,
+        textInputAction: TextInputAction.search,
+        onChanged: _searchController.onChange,
+        decoration: InputDecoration(
+          visualDensity: .standard,
+          filled: IOSGlassControl.isSupported ? false : null,
+          hintText: _searchController.hintText ?? '搜索',
+          border: InputBorder.none,
+        ),
+        onSubmitted: (value) => _searchController.submit(),
       ),
-      onSubmitted: (value) => _searchController.submit(),
     ),
   );
 

@@ -22,6 +22,7 @@ import 'package:PiliPlus/common/widgets/flutter/text_field/spell_check.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/spell_check_suggestions_toolbar.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/system_context_menu.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/text_selection.dart';
+import 'package:PiliPlus/common/widgets/ios_glass_surface.dart';
 import 'package:flutter/cupertino.dart'
     hide
         EditableText,
@@ -1896,11 +1897,13 @@ class RichTextFieldState extends State<RichTextField>
     );
 
     if (widget.decoration != null) {
+      final glass = IOSGlassControl.isSupported && _isEnabled;
       child = AnimatedBuilder(
         animation: Listenable.merge(<Listenable>[focusNode, controller]),
         builder: (BuildContext context, Widget? child) {
+          final decoration = _getEffectiveDecoration();
           return InputDecorator(
-            decoration: _getEffectiveDecoration(),
+            decoration: glass ? decoration.copyWith(filled: false) : decoration,
             baseStyle: widget.style,
             textAlign: widget.textAlign,
             textAlignVertical: widget.textAlignVertical,
@@ -1913,6 +1916,12 @@ class RichTextFieldState extends State<RichTextField>
         },
         child: child,
       );
+      if (glass) {
+        child = IOSGlassControl(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: child,
+        );
+      }
     }
     final MouseCursor effectiveMouseCursor =
         WidgetStateProperty.resolveAs<MouseCursor>(
