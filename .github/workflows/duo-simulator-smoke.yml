@@ -1,0 +1,46 @@
+name: iPhone Duo simulator smoke check
+
+on:
+  push:
+    branches: [iphone-duo-simulator-check]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: xcode-27
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+      - name: Prepare project
+        shell: pwsh
+        run: |
+          lib/scripts/build.ps1
+          lib/scripts/patch.ps1 iOS
+      - name: Build and launch on iPhone Duo
+        run: |
+          device="$(xcrun simctl list devices available -j | jq -er '.devices | to_entries[] | select(.key | endswith("iOS-27-1")) | .value[] | select(.name == "iPhone Duo") | .udid' | head -n 1)"
+          test -n "$device"
+          xcrun simctl boot "$device"
+          echo 'ARCHS[sdk=iphonesimulator*] = arm64' >> ios/Flutter/Debug.xcconfig
+          flutter build ios --debug --simulator --dart-define-from-file=pili_release.json
+          xcrun simctl bootstatus "$device" -b
+          app=build/ios/iphonesimulator/Runner.app
+          xcrun simctl install "$device" "$app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl launch "$device" "$bundle"
+          sleep 15
+          xcrun simctl io "$device" screenshot duo-simulator.png
+      - uses: actions/upload-artifact@v7
+        with:
+          path: duo-simulator.png
+          archive: false
+          if-no-files-found: error
