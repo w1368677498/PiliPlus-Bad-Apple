@@ -9,6 +9,8 @@ on:
         default: ""
         type: string
   workflow_dispatch:
+  push:
+    branches: [iphone-duo]
 
 jobs:
   build-macos-app:
