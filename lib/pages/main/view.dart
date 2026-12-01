@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' show max;
 
@@ -20,11 +21,11 @@ import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/extension/context_ext.dart';
 import 'package:PiliPlus/utils/extension/size_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
+import 'package:PiliPlus/utils/ios_duo_layout.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
-import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -51,10 +52,6 @@ class _MainAppState extends PopScopeState<MainApp>
   late EdgeInsets _padding;
   late ThemeData theme;
   Brightness? _brightness;
-  static const _verticalBarChannel = MethodChannel(
-    'com.piliplus.badapple/vertical-bar',
-  );
-  ({bool left, double width, double top, double bottom})? _verticalBar;
 
   @override
   bool get initCanPop => false;
@@ -75,37 +72,13 @@ class _MainAppState extends PopScopeState<MainApp>
       // FlutterSmartDialog throws
       PiliScheme.init();
     }
-    if (Platform.isIOS) _observeVerticalBar();
+    if (Platform.isIOS) {
+      IOSDuoLayout.verticalBar.addListener(_onVerticalBarChanged);
+      unawaited(IOSDuoLayout.observe());
+    }
   }
 
-  Future<void> _observeVerticalBar() async {
-    bool receivedUpdate = false;
-    _verticalBarChannel.setMethodCallHandler((call) async {
-      if (call.method == 'changed') {
-        receivedUpdate = true;
-        _updateVerticalBar(call.arguments as List<Object?>?);
-      }
-    });
-    final geometry = await _verticalBarChannel.invokeListMethod<num>(
-      'getGeometry',
-    );
-    if (!receivedUpdate) _updateVerticalBar(geometry);
-  }
-
-  void _updateVerticalBar(List<Object?>? values) {
-    if (!mounted) return;
-    final scale = Pref.uiScale;
-    final bar = switch (values) {
-      [num left, num width, num top, num bottom] => (
-        left: left == 1,
-        width: width / scale,
-        top: top / scale,
-        bottom: bottom / scale,
-      ),
-      _ => null,
-    };
-    if (_verticalBar != bar) setState(() => _verticalBar = bar);
-  }
+  void _onVerticalBarChanged() => setState(() {});
 
   @override
   void didChangeDependencies() {
@@ -151,7 +124,9 @@ class _MainAppState extends PopScopeState<MainApp>
 
   @override
   void dispose() {
-    if (Platform.isIOS) _verticalBarChannel.setMethodCallHandler(null);
+    if (Platform.isIOS) {
+      IOSDuoLayout.verticalBar.removeListener(_onVerticalBarChanged);
+    }
     if (PlatformUtils.isDesktop) {
       trayManager.removeListener(this);
       windowManager.removeListener(this);
@@ -561,40 +536,83 @@ class _MainAppState extends PopScopeState<MainApp>
   }
 
   Widget _verticalDock({required bool showSearch}) {
+    final colors = theme.colorScheme;
     return Align(
       alignment: Alignment.bottomCenter,
       child: SizedBox(
         width: 70,
-        height: _mainController.navigationBars.length * 68.0 +
-            (showSearch ? 48 : 8),
         child: IOSGlassSurface(
           borderRadius: 25,
           tintColor: const Color(0x28000000),
-          child: Obx(
-            () => NavigationRail(
-              backgroundColor: Colors.transparent,
-              minWidth: 56,
-              labelType: NavigationRailLabelType.all,
-              scrollable: true,
-              leadingAtTop: false,
-              leading: showSearch
-                  ? IconButton(
-                      tooltip: '搜索',
-                      icon: const Icon(Icons.search_outlined),
-                      onPressed: () => Get.toNamed('/search'),
-                    )
-                  : null,
-              selectedIndex: _mainController.selectedIndex.value,
-              onDestinationSelected: _mainController.setIndex,
-              destinations: _mainController.navigationBars
-                  .map(
-                    (e) => NavigationRailDestination(
-                      label: Text(e.label),
-                      icon: _buildIcon(type: e),
-                      selectedIcon: _buildIcon(type: e, selected: true),
-                    ),
-                  )
-                  .toList(),
+          child: Material(
+            type: MaterialType.transparency,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Obx(() {
+                final selectedIndex = _mainController.selectedIndex.value;
+                final destinations = _mainController.navigationBars;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showSearch)
+                      IconButton(
+                        tooltip: '搜索',
+                        icon: const Icon(Icons.search_outlined),
+                        onPressed: () => Get.toNamed('/search'),
+                      ),
+                    for (var index = 0; index < destinations.length; index++)
+                      Semantics(
+                        button: true,
+                        selected: index == selectedIndex,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => _mainController.setIndex(index),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 76),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 54,
+                                    height: 32,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: index == selectedIndex
+                                          ? colors.secondaryContainer
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: IconTheme(
+                                      data: IconThemeData(
+                                        color: index == selectedIndex
+                                            ? colors.onSecondaryContainer
+                                            : colors.onSurfaceVariant,
+                                      ),
+                                      child: _buildIcon(
+                                        type: destinations[index],
+                                        selected: index == selectedIndex,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    destinations[index].label,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.labelMedium,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              }),
             ),
           ),
         ),
@@ -605,7 +623,12 @@ class _MainAppState extends PopScopeState<MainApp>
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final bar = _verticalBar;
+    final verticalBar = IOSDuoLayout.verticalBar.value;
+    final bar =
+        verticalBar != null &&
+            size.height - verticalBar.top - verticalBar.bottom >= 50
+        ? verticalBar
+        : null;
     final useBottomNav = _mainController.useBottomNav =
         bar == null &&
         !_mainController.useSideBar &&

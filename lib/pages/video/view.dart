@@ -55,6 +55,7 @@ import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
+import 'package:PiliPlus/utils/ios_duo_layout.dart';
 import 'package:PiliPlus/utils/max_screen_size.dart';
 import 'package:PiliPlus/utils/mobile_observer.dart';
 import 'package:PiliPlus/utils/num_utils.dart';
@@ -110,6 +111,19 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       videoDetailController.plPlayerController.pipNoDanmaku;
 
   bool isShowing = true;
+  late final int _duoRoute = identityHashCode(this);
+
+  bool get _duoEdgeToEdge =>
+      isPortrait && IOSDuoLayout.verticalBar.value != null;
+
+  EdgeInsets get _duoHeaderInsets {
+    final bar = IOSDuoLayout.verticalBar.value;
+    if (!isPortrait || bar == null) return EdgeInsets.zero;
+    return EdgeInsets.only(
+      left: bar.left ? max(padding.left, bar.width) : padding.left,
+      right: bar.left ? padding.right : max(padding.right, bar.width),
+    );
+  }
 
   bool get isFullScreen =>
       videoDetailController.plPlayerController.isFullScreen.value;
@@ -133,6 +147,11 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   @override
   void initState() {
     super.initState();
+    if (Platform.isIOS) {
+      IOSDuoLayout.verticalBar.addListener(_onVerticalBarChanged);
+      unawaited(IOSDuoLayout.observe());
+      unawaited(IOSDuoLayout.setVideoVisible(_duoRoute, true));
+    }
 
     PlPlayerController.setPlayCallBack(playCallBack);
     videoDetailController = Get.put(VideoDetailController(), tag: heroTag);
@@ -164,6 +183,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     addObserverMobile(this);
   }
+
+  void _onVerticalBarChanged() => setState(() {});
 
   // 获取视频资源，初始化播放器
   void videoSourceInit() {
@@ -322,6 +343,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
   @override
   void dispose() {
+    if (Platform.isIOS) {
+      IOSDuoLayout.verticalBar.removeListener(_onVerticalBarChanged);
+      unawaited(IOSDuoLayout.setVideoVisible(_duoRoute, false));
+    }
     plPlayerController
       ?..removeStatusLister(playerListener)
       ..removePositionListener(positionListener);
@@ -363,6 +388,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void didPushNext() {
     super.didPushNext();
     isShowing = false;
+    unawaited(IOSDuoLayout.setVideoVisible(_duoRoute, false));
 
     removeObserverMobile(this);
 
@@ -396,6 +422,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     isShowing = true;
+    unawaited(IOSDuoLayout.setVideoVisible(_duoRoute, true));
 
     addObserverMobile(this);
 
@@ -439,6 +466,12 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         videoDetailController.videoUrl != null) {
       videoDetailController.playerInit();
     }
+  }
+
+  @override
+  void didPop() {
+    unawaited(IOSDuoLayout.setVideoVisible(_duoRoute, false));
+    super.didPop();
   }
 
   @override
@@ -611,7 +644,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           ),
         );
         if (!Platform.isIOS) return page;
-        final padSides = !isFullScreen && !videoDetailController.removeSafeArea;
+        final padSides =
+            !_duoEdgeToEdge &&
+            !isFullScreen &&
+            !videoDetailController.removeSafeArea;
         return SafeArea(
           left: padSides,
           right: padSides,
@@ -652,6 +688,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
       child: Container(
         color: themeData.colorScheme.surface,
         alignment: .topCenter,
+        padding: _duoHeaderInsets,
         child: SizedBox(
           height: kToolbarHeight,
           child: Stack(
@@ -1098,8 +1135,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         children: [
           Positioned(
             top: 0,
-            left: 0,
-            right: 0,
+            left: _duoHeaderInsets.left,
+            right: _duoHeaderInsets.right,
             child: AppBar(
               primary: false,
               elevation: 0,
@@ -1245,6 +1282,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           : PLVideoPlayer(
               maxWidth: width,
               maxHeight: height,
+              detailHeaderInsets: _duoHeaderInsets,
               plPlayerController: plPlayerController!,
               videoDetailController: videoDetailController,
               introController: introController,
@@ -1286,7 +1324,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     Widget child;
     if (videoDetailController.plPlayerController.isPipMode) {
       child = plPlayer(width: maxWidth, height: maxHeight, isPipMode: true);
-    } else if (!videoDetailController.useAdaptiveLayout) {
+    } else if (_duoEdgeToEdge || !videoDetailController.useAdaptiveLayout) {
       child = childWhenDisabled;
     } else if (maxWidth / maxHeight >= kScreenRatio) {
       child = childWhenDisabledLandscape;

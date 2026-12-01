@@ -93,6 +93,7 @@ class PLVideoPlayer extends StatefulWidget {
     this.videoDetailController,
     this.introController,
     required this.headerControl,
+    this.detailHeaderInsets = EdgeInsets.zero,
     this.bottomControl,
     this.danmuWidget,
     this.showEpisodes,
@@ -108,6 +109,7 @@ class PLVideoPlayer extends StatefulWidget {
   final VideoDetailController? videoDetailController;
   final CommonIntroController? introController;
   final Widget headerControl;
+  final EdgeInsets detailHeaderInsets;
   final Widget? bottomControl;
   final Widget? danmuWidget;
   final void Function([
@@ -1562,7 +1564,12 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
                             onPanStart: (_) => windowManager.startDragging(),
                             child: widget.headerControl,
                           )
-                        : widget.headerControl,
+                        : Padding(
+                            padding: isFullScreen
+                                ? EdgeInsets.zero
+                                : widget.detailHeaderInsets,
+                            child: widget.headerControl,
+                          ),
                   ),
                   AppBarAni(
                     isTop: false,

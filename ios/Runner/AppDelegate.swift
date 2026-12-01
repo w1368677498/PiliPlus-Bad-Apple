@@ -79,6 +79,13 @@ import UIKit
 }
 
 final class DuoFlutterViewController: FlutterViewController {
+  private var visibleVideoRoute: Int?
+  private var hideVideoStatusBar = false
+
+  override var prefersStatusBarHidden: Bool {
+    hideVideoStatusBar || super.prefersStatusBarHidden
+  }
+
   override func viewDidLoad() {
     super.viewDidLoad()
     let channel = FlutterMethodChannel(
@@ -93,8 +100,9 @@ final class DuoFlutterViewController: FlutterViewController {
     let observer = VerticalBarObserver()
     observer.translatesAutoresizingMaskIntoConstraints = false
     observer.isUserInteractionEnabled = false
-    observer.onChange = { geometry in
+    observer.onChange = { [weak self] geometry in
       channel.invokeMethod("changed", arguments: geometry)
+      self?.updateVideoStatusBar()
     }
     view.addSubview(observer)
     NSLayoutConstraint.activate([
@@ -103,13 +111,45 @@ final class DuoFlutterViewController: FlutterViewController {
       observer.topAnchor.constraint(equalTo: view.topAnchor),
       observer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
     ])
-    channel.setMethodCallHandler { [weak observer] call, reply in
-      guard call.method == "getGeometry" else {
+    channel.setMethodCallHandler { [weak self, weak observer] call, reply in
+      switch call.method {
+      case "getGeometry":
+        reply(observer?.geometry)
+      case "setVideoVisible":
+        if let args = call.arguments as? [Any], args.count == 2,
+           let route = args[0] as? Int, let visible = args[1] as? Bool {
+          self?.setVideoVisible(route, visible)
+        }
+        reply(nil)
+      default:
         reply(FlutterMethodNotImplemented)
-        return
       }
-      reply(observer?.geometry)
     }
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    updateVideoStatusBar()
+  }
+
+  private func setVideoVisible(_ route: Int, _ visible: Bool) {
+    if visible {
+      visibleVideoRoute = route
+    } else if visibleVideoRoute == route {
+      visibleVideoRoute = nil
+    }
+    updateVideoStatusBar()
+  }
+
+  private func updateVideoStatusBar() {
+    guard #available(iOS 27.1, *) else { return }
+    let edge = view.traitCollection.verticalBarEdge
+    let hide = visibleVideoRoute != nil &&
+      view.bounds.height >= view.bounds.width &&
+      (edge == .leading || edge == .trailing)
+    guard hide != hideVideoStatusBar else { return }
+    hideVideoStatusBar = hide
+    setNeedsStatusBarAppearanceUpdate()
   }
 }
 
@@ -168,7 +208,6 @@ private final class VerticalBarObserver: UIView {
       bestTop = start
       bestBottom = bottom
     }
-    guard bestBottom - bestTop >= 50 else { return nil }
     return [
       onLeft ? 1 : 0, Double(width), Double(bestTop - bounds.minY),
       Double(bounds.maxY - bestBottom),
